@@ -1,4 +1,4 @@
-# COSMOS LAB: Expert workbench
+# RTE Workbench
 
 How much light reaches a detector through a cloud of particles?
 
@@ -6,25 +6,32 @@ The site calculates the direct light (Beer–Lambert) and the light scattered on
 
 ## Run it
 
-- **Online:** in the repository, open *Settings → Pages*, choose *Deploy from a branch*, then `main` and `/ (root)`.
-- **On your computer:** run `python3 -m http.server` in this folder and open http://localhost:8000. Opening `index.html` directly does not work, because browsers block the calculation files.
+- **Online:** *Settings → Pages*, *Deploy from a branch*, `main`, `/ (root)`.
+- **On your computer:** run `python3 -m http.server` in this folder and open http://localhost:8000. Opening `index.html` directly does not work.
 
 An internet connection is needed for the 3D view (three.js) and the fonts.
 
 ## Files
 
-| File | Role |
+| File or folder | Role |
 |---|---|
-| `index.html` | Page and styles |
-| `app.js` | Form, results and plots |
-| `core.js` | Beer–Lambert, single scattering and Mie calculation |
-| `grains.js` | Particle size distributions |
-| `worker.js` | Runs the calculations in the background |
-| `scene.js` | 3D view |
-| `model.js`, `calc.js` | Explanation pages |
+| `index.html` | The page |
+| `src` | The program, in TypeScript |
+| `src/physics` | Source, detector, medium, particle sizes, Mie theory, phase functions |
+| `src/engine` | Beer–Lambert and single scattering |
+| `src/display` | Form, plots, 3D view and explanation pages |
+| `src/worker.ts` | Runs the calculations in the background |
+| `js` | The same program translated into JavaScript, used by the page |
 
-## Validation and reference
+## Change the program
 
-The results were compared with the original program of:
+Edit the files in `src`, then translate them again (Node.js is needed):
+
+```
+npm install
+npm run build
+```
+
+## Reference
 
 Nejjari et al., J. Quant. Spectrosc. Radiat. Transfer 350, 109760 (2026). https://doi.org/10.1016/j.jqsrt.2025.109760

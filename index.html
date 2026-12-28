@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RTE Workbench</title>
+<meta name="claude:search" content="A radiative transfer workbench for experts. Set a light source, a medium with suspended particles and a detector, and read the detected power from Beer–Lambert and single scattering at once. It has a dark 3D optical bench with an animated laser beam and photons, selectable plots, Mie theory, extinction retrieval from CSV data, export, and a step-by-step view of the calculation with Python code. Similar to a transmissometer simulator or an optics calculator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:"LM Math";src:url(math.woff2) format("woff2");font-display:swap}math{font-family:"LM Math","Latin Modern Math","STIX Two Math",math}
+:root{color-scheme:dark;--bg:#272c30;--deep:#1f2427;--panel:#31383d;--field:#1d2225;--line:#434c52;--rule:#5b6870;--ink:#eef2f4;--soft:#bac5cb;--beam:#7dff9a;--bl:#1fc45a;--tot:#eef2f4;--sca:#ff5148;--gen:#4a92ff;--warn:#fbb315;--bad:#ff7a72;--good:#35c84c}
+*{box-sizing:border-box;min-width:0}
+html{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 Barlow,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,Arial,sans-serif;font-weight:600;line-height:1.1;margin:0}
+p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button,select,.btn{min-height:44px;border:1px solid var(--line);background:var(--panel);border-radius:4px;padding:0 14px;cursor:pointer}
+button:hover,select:hover{border-color:#54636c}
+:focus-visible{outline:2px solid var(--beam);outline-offset:2px}
+[hidden]{display:none!important}
+.scroll{overflow-x:auto}
+a{color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:12px max(16px,2.4vw);background:var(--deep)}
+.top h1{font-size:29.5px}
+.modes{display:flex;gap:2px;margin-right:auto;overflow-x:auto;max-width:100%}.modes button{flex:none}
+.modes button{border:0;background:none;color:var(--soft);border-bottom:2px solid transparent;border-radius:0;padding:0 12px}
+.modes button[aria-selected=true]{color:var(--ink);border-color:var(--beam)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.acts label{display:flex;align-items:center;gap:8px;color:var(--soft)}
+</style>
+<header class="top">
+  <h1>RTE Workbench</h1>
+  <div class="modes" role="tablist" aria-label="Task">
+    <button role="tab" id="m-home" aria-selected="true">Overview</button>
+    <button role="tab" id="m-predict" aria-selected="false">Predict the signal</button>
+    <button role="tab" id="m-retrieve" aria-selected="false">Retrieve extinction</button>
+    <button role="tab" id="m-model" aria-selected="false">The model</button>
+    <button role="tab" id="m-calc" aria-selected="false">Calculation code</button>
+    <button role="tab" id="m-method" aria-selected="false">Method and checks</button>
+  </div>
+  <div class="acts"><button id="reset" title="Go back to the starting values">Reset</button><button id="undo" title="Go back one change">Undo</button><button id="copy">Copy setup</button><button id="csv">Save CSV</button></div>
+</header>
+
+<style>
+.home{max-width:1180px;margin:0 auto;padding:34px max(16px,2.4vw) 70px;display:grid;gap:46px}
+.home h2{font-size:clamp(29px,3.4vw,48px);line-height:1.12;margin:0}
+.home h3{font-size:26.5px;margin:0 0 12px}
+.home .lead{font-size:23px;color:var(--soft);margin:10px 0 0}
+.home .hero{display:block;width:100%;background:var(--deep);border-radius:4px;margin-top:24px}
+.home table{border-collapse:collapse;width:100%;font-size:20.5px;min-width:0}
+.home th,.home td{border:1px solid var(--rule);padding:10px 14px;text-align:left;vertical-align:top}
+.home table thead th,.sym tr:first-child th,#v-method table tr:first-child th,.plot table tr:first-child th,.under .cols h3{text-align:center}.home thead th{font-weight:600}.home .pair thead th{white-space:nowrap}.home tbody th{font-weight:500;color:var(--soft)}
+.home td strong{font-weight:600}.home td small{display:block;color:var(--soft);font-size:.86em}.home .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:46px 40px}
+.home .kl{display:inline-block;width:22px;height:4px;vertical-align:middle;margin-right:9px}
+.home .cap2{color:var(--soft);margin:-6px 0 14px}.home .etr{display:flex;align-items:stretch;border:1px solid var(--rule);background:var(--deep)}.home .etr .t{flex:1 1 0;padding:20px 8px 16px;text-align:center;display:grid;grid-template-rows:auto 84px auto 1fr;align-items:center;border-left:1px solid var(--rule)}.home .etr .t:first-child{border-left:0}.home .etr .t:last-child{flex:1.7 1 0}.home .sol{border:1px solid var(--rule);border-top:0;background:var(--deep);padding:14px;display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;align-items:center;color:#1ff25c;font-weight:600}.home .sol math{font-size:30px}.home .etr math{color:var(--c);font-size:clamp(22px,2.05vw,29px)}.home .etr b{color:var(--c);font-weight:600;font-size:20.5px}.home .etr small{align-self:start;color:var(--soft);font-size:18px}.home .etr small strong{font-weight:700}.home .pair .kl{margin-right:6px}
+.home .go{justify-content:center;display:flex;flex-wrap:wrap;gap:10px}.home .go button{min-height:48px;padding:0 20px;font-size:20.5px}.home .go button:first-child{background:var(--beam);color:var(--deep);border-color:var(--beam);font-weight:600}
+.home .hnote{color:var(--soft);margin:6px 0 0}.home .hkey{display:flex;flex-wrap:wrap;align-items:center;gap:8px 26px;margin-top:12px;font-size:20.5px}.home .hkey span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--c);margin-right:9px}.home .hkey button{margin-left:auto}.home .etr svg{display:block;width:100%;max-width:220px;margin:0 auto}
+@media(max-width:820px){.home .pair{grid-template-columns:minmax(0,1fr)}}
+.home .bub{position:relative;min-height:44px;border-radius:22px;border:1.5px solid #1ff25c;background:#0f2a18;color:#d9ffe4;font-size:17.5px;padding:0 18px;margin-left:10px}.home .bub::before{content:"";position:absolute;left:-7px;top:50%;width:11px;height:11px;margin-top:-6.5px;background:#0f2a18;border:solid #1ff25c;border-width:0 0 1.5px 1.5px;transform:rotate(45deg)}.home .bub:hover{background:#16401f;border-color:#7dff9a}
+@media(max-width:960px){.home .etr{flex-direction:column}.home .etr .t{grid-template-rows:auto;gap:4px;border-left:0;border-top:1px solid var(--rule);padding:14px 10px}.home .etr .t:first-child{border-top:0}.home .etr math{font-size:25px}}
+@media(max-width:600px){.home{gap:36px;padding-top:24px}.home .hero text{font-size:42px}.home table{font-size:16.5px}.home .pair thead th{white-space:normal}.model .proof .eqn math{font-size:18px}.model .proof li:first-child .eqn math{font-size:14.5px}.home th,.home td{padding:8px 9px}}
+</style>
+<section class="home" id="v-home">
+  <div><h2>How much light reaches the detector?</h2>
+    <div class="scroll"><svg class="hero" data-anim="hero" viewBox="0 0 1200 380" role="img" aria-label="Animation. Photons leave a source and cross a medium full of particles. Some go straight to the detector. Some are scattered once, into the detector or elsewhere. Some are absorbed.">
+<defs><linearGradient id="hg-m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3439"/><stop offset=".28" stop-color="#a9b7be"/><stop offset=".45" stop-color="#6d7c84"/><stop offset="1" stop-color="#1b2226"/></linearGradient><linearGradient id="hg-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c5a61"/><stop offset=".28" stop-color="#eef3f5"/><stop offset=".5" stop-color="#9aa8af"/><stop offset="1" stop-color="#323c41"/></linearGradient>
+<linearGradient id="hg-b" gradientUnits="userSpaceOnUse" x1="200" y1="0" x2="1000" y2="0"><stop offset="0" stop-color="#1ff25c" stop-opacity=".30"/><stop offset=".25" stop-color="#1ff25c" stop-opacity=".234"/><stop offset=".5" stop-color="#1ff25c" stop-opacity=".182"/><stop offset=".75" stop-color="#1ff25c" stop-opacity=".142"/><stop offset="1" stop-color="#1ff25c" stop-opacity=".11"/></linearGradient>
+<radialGradient id="hg-p" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#c3cfd5"/><stop offset="1" stop-color="#57666e"/></radialGradient><filter id="hg-s" x="-5%" y="-40%" width="110%" height="180%"><feGaussianBlur stdDeviation="9"/></filter><radialGradient id="hg-g"><stop offset="0" stop-color="#1ff25c" stop-opacity=".55"/><stop offset="1" stop-color="#1ff25c" stop-opacity="0"/></radialGradient></defs>
+<path d="M190 168L1006 150V230L190 212Z" fill="url(#hg-b)" filter="url(#hg-s)"/><ellipse cx="206" cy="190" rx="46" ry="62" fill="url(#hg-g)"/>
+<g id="hero-pt" fill="url(#hg-p)"></g>
+<rect x="1010" y="112" width="116" height="156" rx="10" fill="url(#hg-m)"/><rect x="1000" y="84" width="22" height="212" rx="6" fill="url(#hg-r)"/><rect x="996" y="96" width="6" height="188" rx="3" fill="#9fd0dc"/>
+<g id="hero-ph"></g>
+<rect x="44" y="156" width="140" height="68" rx="8" fill="url(#hg-m)"/><rect x="92" y="152" width="10" height="76" rx="3" fill="url(#hg-r)"/><rect x="180" y="146" width="22" height="88" rx="5" fill="url(#hg-r)"/><rect x="200" y="164" width="5" height="52" rx="2.5" fill="#1ff25c"/>
+<g font-size="28" font-family="Barlow,Arial,sans-serif" fill="#eef2f4" font-weight="600" text-anchor="middle"><text x="122" y="282">Source</text><text x="1064" y="342">Detector</text></g></svg></div><div class="hkey"><span style="--c:#1ff25c">Direct</span><span style="--c:#ff5148">Scattered once, into the detector</span><span style="--c:#4a92ff">Scattered once, elsewhere</span><span style="--c:#bd4dff">Absorbed</span><button type="button" id="hero-play">Pause</button></div><p class="hnote">For now, the app stops at single scattering.</p></div>
+  <div><h3>The equation behind it</h3><p class="cap2">Radiative transfer equation, with every order of scattering: once, twice and more. I is the light travelling in the direction <strong>u</strong>.</p>
+    <div class="etr" data-anim="terms"><div class="t" style="--c:#eef2f4"><svg data-term="change" viewBox="0 0 220 80" aria-hidden="true"></svg><math display="block"><mi>𝐮</mi><mo>·</mo><mo>∇</mo><mspace width=".18em"/><mi>I</mi><mo stretchy="false">(</mo><mi>𝐮</mi><mo stretchy="false">)</mo></math><b>Change of the intensity</b><small>along the direction <strong>u</strong></small></div><div class="t" style="--c:#c566ff"><svg data-term="absorbed" viewBox="0 0 220 80" aria-hidden="true"></svg><math display="block"><mo style="color:#eef2f4" rspace=".5em">=</mo><mo form="prefix">−</mo><mi>κ</mi><mspace width=".18em"/><mi>I</mi><mo stretchy="false">(</mo><mi>𝐮</mi><mo stretchy="false">)</mo></math><b>Absorbed</b><small></small></div><div class="t" style="--c:#5b9dff"><svg data-term="out" viewBox="0 0 220 80" aria-hidden="true"></svg><math display="block"><mo form="prefix">−</mo><msub><mi>σ</mi><mi>s</mi></msub><mspace width=".18em"/><mi>I</mi><mo stretchy="false">(</mo><mi>𝐮</mi><mo stretchy="false">)</mo></math><b>Scattered elsewhere</b><small>leaves the direction <strong>u</strong></small></div><div class="t" style="--c:#ff5f57"><svg data-term="into" viewBox="0 0 220 80" aria-hidden="true"></svg><math display="block"><mo form="prefix">+</mo><msub><mi>σ</mi><mi>s</mi></msub><msub><mo>∫</mo><mrow><mn>4</mn><mi>π</mi></mrow></msub><mspace width=".22em"/><mi>ϕ</mi><mo stretchy="false">(</mo><msup><mi>𝐮</mi><mo>′</mo></msup><mo>→</mo><mi>𝐮</mi><mo stretchy="false">)</mo><mspace width=".18em"/><mi>I</mi><mo stretchy="false">(</mo><msup><mi>𝐮</mi><mo>′</mo></msup><mo stretchy="false">)</mo><mspace width=".18em"/><mi>d</mi><msup><mi>𝐮</mi><mo>′</mo></msup></math><b>Scattered into the direction u</b><small>comes from every other direction <strong>u′</strong></small></div></div>
+    <div class="sol"><span>Without the red term, only the direct light remains:</span><math><mi>I</mi><mo>=</mo><msub><mi>I</mi><mn>0</mn></msub><msup><mi>e</mi><mrow><mo>−</mo><mi>β</mi><mi>r</mi></mrow></msup><mo>,</mo><mspace width=".8em"/><mi>β</mi><mo>=</mo><mi>κ</mi><mo>+</mo><msub><mi>σ</mi><mi>s</mi></msub></math><button type="button" class="bub" data-proof>See the proof</button></div>
+    <p class="src"><a class="cite" href="#ref-mod" data-ref="mod">Modest and Mazumder, 2021</a>; <a class="cite" href="#ref-nej" data-ref="nej">Nejjari et al., 2026</a>, Eq. 1; Beer–Lambert law: <a class="cite" href="#ref-bd" data-ref="bd">Ben-Daoued et al., 2023</a></p></div>
+  
+  <div><h3>Inputs and results</h3><table><thead><tr><th>You enter</th><th>The app calculates</th><th>You get</th></tr></thead><tbody>
+    <tr><td><strong>Source</strong><small>power (mW)<br>shape and size (mm)<br>divergence, half-angle (°)</small></td><td><i class="kl" style="background:var(--bl)"></i><strong>Direct light, F<sub>BL</sub></strong><small>Beer–Lambert</small></td><td><strong>Power on the detector (W)</strong></td></tr>
+    <tr><td><strong>Medium</strong><small>distance from source to detector (m)<br>optical depth, albedo (no unit)<br>phase function</small></td><td><i class="kl" style="background:var(--sca)"></i><strong>Light scattered once, F<sub>SS</sub></strong><small>single scattering</small></td><td><strong>Error of Beer–Lambert alone</strong><small>share of the signal it misses</small></td></tr>
+    <tr><td><strong>Detector</strong><small>shape and size (mm)<br>field of view, half-angle (°)</small></td><td><i class="kl" style="background:var(--tot)"></i><strong>Total, F<sub>BL</sub> + F<sub>SS</sub></strong></td><td><strong>Curves and data</strong><small>to export as CSV</small></td></tr></tbody></table></div>
+  <div class="pair">
+    <div><h3>Two models</h3><table><thead><tr><th></th><th>Beer–Lambert</th><th>Single scattering</th></tr></thead><tbody>
+      <tr><th>Role</th><td>Main signal</td><td>Correction, added to Beer–Lambert</td></tr>
+      <tr><th>Phase function</th><td>Not needed</td><td>HG, DHG or Mie</td></tr></tbody></table></div>
+    <div><h3>Conditions</h3><table><tbody>
+      <tr><th>Medium</th><td>Homogeneous</td></tr>
+      <tr><th>Walls and floor</th><td>None</td></tr>
+      <tr><th>Particles</th><td>Far apart, at random positions</td></tr>
+      <tr><th>Light</th><td>Steady, unpolarised</td></tr></tbody></table></div>
+  </div>
+  <div class="go"><button type="button" data-go="predict">Predict the signal</button><button type="button" data-go="model">See the equations</button></div>
+</section>
+
+<style>
+.bench{position:relative;height:clamp(320px,50vh,560px);background:var(--deep);overflow:hidden}
+.bench canvas{width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}
+.bench canvas:active{cursor:grabbing}
+.tag{position:absolute;transform:translate(-50%,-100%);text-align:center;pointer-events:none;font-size:16px;line-height:1.3;color:var(--soft);text-shadow:0 0 6px #000,0 0 2px #000;max-width:210px;white-space:nowrap}
+.tag b{display:block;color:var(--ink);font-weight:600}
+.under{background:var(--deep);border-top:1px solid var(--line);padding:16px max(16px,2.4vw) 14px;font-size:18px;color:var(--ink)}
+.cols{display:grid;grid-template-columns:1.25fr 1.25fr .9fr 1fr;border:1px solid var(--rule)}.cols>div{border-left:1px solid var(--rule)}.cols>div:first-child{border-left:0}.cols>div>ul,.cols>div>.pad{padding:10px 14px 12px}
+.under[hidden],.under li[hidden],.under div[hidden]{display:none}.under .cols h3{text-align:center}.under h3{font-size:18px;margin:0;padding:8px 10px;white-space:nowrap;color:var(--ink);font-weight:600;border-bottom:1px solid var(--rule)}.under ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.under li{display:flex;gap:10px;align-items:baseline}.under small{display:block;font-size:16px;color:var(--soft)}.under #scale{margin:10px 0 0;font-size:16px;color:var(--soft);max-width:none}
+.under label{display:flex;gap:7px;align-items:center;min-height:32px;cursor:pointer;color:var(--ink)}
+.under input{accent-color:var(--beam);width:18px;height:18px;flex:none;margin:0 3px 0 0}
+.under i{flex:none}.under i.dot{width:8px;height:8px;margin:0 8px;border-radius:50%;background:#9aa6ad}.under i.ray{width:24px;height:9px;background:radial-gradient(circle at 19px 50%,var(--c) 4px,transparent 4.6px),linear-gradient(var(--c),var(--c)) 0 50%/19px 2px no-repeat}
+#nogl{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);padding:20px;text-align:center}
+@media(min-width:641px) and (max-width:1250px){.under .cols{grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) minmax(0,.8fr) minmax(0,1fr)}.under{font-size:clamp(16px,1.7vw,18px)}.under small{font-size:clamp(14.5px,1.5vw,16px)}.cols>div>ul,.cols>div>.pad{padding:10px 9px 12px}}
+@media(max-width:640px){.bench{height:300px}.cols{grid-template-columns:minmax(0,1fr)}.cols>div{border-left:0;border-top:1px solid var(--rule)}.cols>div:first-child{border-top:0}.tag{font-size:15px;max-width:120px;white-space:normal}.tag span{display:none}#scale{display:none}}
+</style>
+<section class="bench" aria-label="Optical bench">
+  <canvas id="gl" tabindex="0" aria-label="3D view of the source, the medium and the detector. Drag or use the arrow keys to turn it."></canvas>
+  <p id="nogl">Loading the 3D bench. The calculation below works without it.</p>
+  <div class="tag" id="t-source" hidden></div><div class="tag" id="t-medium" hidden></div><div class="tag" id="t-detector" hidden></div>
+  
+</section>
+<div class="under"><div class="cols">
+    <div><ul><li><i class="ray" style="--c:#1ff25c"></i><span>Direct<small>no scattering: Beer–Lambert</small></span></li><li id="leg-in"><i class="ray" style="--c:#ff3b30"></i><span>Scattered once<small>deflected by a particle toward the detector</small></span></li></ul></div>
+    <div id="leg-lost"><ul><li id="leg-out"><i class="ray" style="--c:#4a92ff"></i><span>Scattered elsewhere<small>deflected in another direction</small></span></li><li id="leg-abs"><i class="ray" style="--c:#bd4dff"></i><span>Absorbed<small>stopped by a particle, before or after a deflection</small></span></li><li id="leg-miss" hidden><i class="ray" style="--c:#ffc729"></i><span>Direct, beside the detector<small>the beam is wider than the detector</small></span></li></ul></div>
+    <div id="leg-par"><ul><li><i class="dot"></i><span>Particles<small>small grey points, almost still</small></span></li></ul></div>
+    <div><div class="pad"><label><input type="checkbox" id="showP" checked>Moving photons</label><label><input type="checkbox" id="showD" checked>Lines: paths to the detector</label></div></div>
+    </div>
+    <p id="scale"></p></div>
+
+<style>
+.read{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line)}
+.read>div{background:var(--bg);padding:14px max(16px,1.4vw)}
+.read>div.rh{grid-column:1/-1;padding:12px max(16px,2.4vw) 8px;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;color:var(--soft);font-size:17px}.rh h2{font-size:21px;margin:0;color:var(--ink)}.read>div:nth-child(2){padding-left:max(16px,2.4vw)}
+.read dt{white-space:nowrap;color:var(--soft);font-size:16px;display:flex;gap:7px;align-items:center}
+.read dt i{width:12px;height:3px;border-radius:2px;flex:none}
+.read dd{margin:0;font:600 27px/1.2 "Barlow Semi Condensed",Barlow,sans-serif}
+.read small{color:var(--soft);font-size:16px}
+.verdict{font-size:20.5px;line-height:1.4;display:flex;gap:12px;align-items:flex-start}
+.verdict svg{flex:none;width:24px;height:24px;margin-top:1px}
+.verdict small{display:block;font-size:16px}.verdict ul{list-style:none;margin:0;padding:0;display:grid;gap:7px}.verdict math{font-size:21px;vertical-align:middle}.read dt sub{font-size:.75em;line-height:0}
+.busy .read dd{opacity:.45}
+@media(min-width:1001px){.read{position:sticky;top:0;z-index:5}}
+@media(max-width:1000px){.read{grid-template-columns:repeat(2,minmax(0,1fr))}.read>div:nth-child(2){grid-column:1/-1}.read>div{padding-inline:16px}}
+</style>
+<dl class="read" id="read" style="margin:0" aria-live="polite">
+  <div class="rh"><h2>Light power received by the detector</h2><span id="r-in"></span></div>
+  <div><div class="verdict" id="verdict">Calculating…</div>
+  </div>
+  <div><dt><i style="background:var(--bl)"></i><span>Beer–Lambert, F<sub>BL</sub></span></dt><dd id="r-bl">–</dd><small id="r-blT"></small></div>
+  <div><dt><i style="background:var(--sca)"></i><span>Scattered once, F<sub>SS</sub></span></dt><dd id="r-ss">–</dd><small id="r-ssE"></small></div>
+  <div><dt><i style="background:var(--tot)"></i><span>Sum, F<sub>BL</sub> + F<sub>SS</sub></span></dt><dd id="r-tot">–</dd><small id="r-totT"></small></div>
+  <div><dt>Optical depth</dt><dd id="r-tau">–</dd><small id="r-beta"></small></div>
+</dl>
+
+<style>
+main{display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);align-items:stretch}.more{grid-column:1/-1;border-top:1px solid var(--rule);padding:26px max(16px,2.4vw) 40px}
+.form{background:#3b454c;border-right:1px solid var(--rule);padding:18px 18px 30px max(16px,2.4vw)}
+.form fieldset{border:0;margin:0 0 22px;padding:0}
+.form legend{font:600 21px/1.2 "Barlow Semi Condensed",Barlow,sans-serif;padding:0;margin-bottom:8px}
+.pick{display:none;gap:4px;margin-bottom:14px}
+.pick button{flex:1;padding:0 6px}.pick button[aria-pressed=true]{background:var(--ink);color:var(--deep)}
+.f{display:grid;grid-template-columns:minmax(0,1fr) 116px 46px;gap:0 8px;align-items:center;min-height:46px}
+.f label{line-height:1.2;font-size:17.5px}
+.f input[type=text]{width:100%;height:38px;background:var(--field);border:1px solid var(--line);border-radius:4px;padding:0 9px;text-align:right;font-size:18px}
+.f input[type=text]:hover{border-color:#54636c}
+.f input[aria-invalid=true]{border-color:var(--bad)}
+.f .u{color:var(--soft);font-size:16px}
+.f.sel{grid-template-columns:minmax(0,1fr) minmax(0,205px)}
+.f select{width:100%;min-height:38px;padding:0 6px}
+.f.chk{grid-template-columns:22px minmax(0,1fr)}
+.f.chk input{width:20px;height:20px;accent-color:var(--beam)}
+.f input[type=range]{grid-column:1/-1;width:100%;height:26px;margin:0;accent-color:var(--beam)}
+.f .err{grid-column:1/-1;color:var(--bad);font-size:16px;padding-bottom:4px}
+.f textarea,.drop textarea{width:100%;background:var(--field);border:1px solid var(--line);border-radius:4px;padding:8px;font-size:17px;line-height:1.4;resize:vertical}
+#fx svg{width:100%;height:auto;display:block;background:var(--field);border-radius:4px}#fx .err{color:var(--bad);font-size:17px}#fx{margin:4px 0 10px;grid-column:1/-1}
+.f.wide{grid-template-columns:minmax(0,1fr);gap:6px}
+.derived{color:var(--soft);font-size:16.5px;line-height:1.45;margin-top:6px}
+.out{padding:18px max(16px,2.4vw) 40px 22px;display:grid;gap:26px;align-content:start}
+.notes{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.notes li{padding-left:24px;position:relative;font-size:17.5px;max-width:82ch}
+.notes li::before{content:"";position:absolute;left:3px;top:7px;width:10px;height:10px;background:var(--warn);clip-path:polygon(50% 0,100% 100%,0 100%)}
+/* setup laid out as a table */
+.form h2{text-align:center}
+.form fieldset{border:1px solid #6d7b84;margin:0 0 20px}
+.form legend{float:left;width:100%;text-align:center;padding:10px 12px;margin:0;background:#2c3439;border-bottom:1px solid #6d7b84}.form legend+*{clear:both}
+.form .f{padding:6px 12px;border-top:1px solid #56636b}.form legend+.f{border-top:0}
+.form .derived{margin:0;padding:9px 12px;border-top:1px solid #56636b}.form .derived:empty{display:none}.form #fx{margin:0;padding:10px 12px;border-top:1px solid #56636b}.form #fx .derived{border:0;padding:4px 0 0}
+/* the tables cover the whole grey panel, from edge to edge */
+@media(min-width:901px){.form{padding:0;display:grid;grid-template-rows:min-content;grid-auto-rows:auto;align-content:stretch}.form h2{margin:0;padding:16px 12px}.form fieldset{margin:0;border-width:1px 0 0}.form fieldset{display:flex;flex-direction:column}.form legend{float:none;display:contents}.form legend span{display:block;padding:10px 12px;background:#2c3439;border-bottom:1px solid #6d7b84;text-align:center}.form .f,.form .derived{padding-inline:max(16px,2.4vw) 16px}.form fieldset .f{flex:1 1 auto;align-content:center}}
+@media(min-width:1701px){.out .plot svg{height:500px}}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.form{border:0;padding:16px}.pick{display:flex}.form fieldset:not(.on){display:none}.out{padding:20px 16px 32px}.f label,.f .u{font-size:18px}}
+@media(min-width:620px) and (max-width:900px){.form fieldset.on{display:grid;grid-template-columns:1fr 1fr;gap:0}.form legend,.derived{grid-column:1/-1}}
+</style>
+<main id="v-work">
+  <form class="form" id="form" autocomplete="off">
+    <h2>Setup</h2>
+    <div class="pick" id="pick"><button type="button" aria-pressed="true">Source</button><button type="button" aria-pressed="false">Medium</button><button type="button" aria-pressed="false">Particles</button><button type="button" aria-pressed="false">Detector</button></div>
+    <fieldset class="on" id="fs-src"><legend><span>Source</span></legend></fieldset>
+    <fieldset id="fs-med"><legend><span>Medium</span></legend></fieldset>
+    <fieldset id="fs-gr"><legend><span>Particles and phase function</span></legend></fieldset>
+    <div id="fx" hidden><svg id="fx-svg" viewBox="0 0 330 104" role="img" aria-label="Preview of f(x)" font-family="Barlow,Arial,sans-serif" font-size="12" fill="#bac5cb"></svg><p class="err" id="fx-err" role="alert"></p><p class="derived" id="fx-cap"></p></div>
+    <fieldset id="fs-det"><legend><span>Detector</span></legend></fieldset>
+  </form>
+  <div class="out">
+    <ul class="notes" id="notes" hidden></ul>
+<style>
+.plots{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:26px}
+.blocks{display:grid;gap:34px}.blocks>section{width:100%}.blocks h2,.form h2{font-size:26.5px;margin:0 0 12px}#conv .cap{margin:-4px 0 12px;font-size:18px;color:var(--ink);max-width:none}#conv .cap::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:9px;background:var(--good)}#conv.run .cap::before{background:var(--warn);animation:beat 1s ease-in-out infinite alternate}@keyframes beat{to{opacity:.2}}
+.plot{display:grid;gap:8px;align-content:start}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar select{flex:1 1 130px;min-height:40px}.bar.xy span{color:var(--soft);font-size:17px}.bar.xy.off{visibility:hidden}
+@media(max-width:1700px){.out .bar.xy.off{display:none}}
+.bar button{min-height:40px;padding:0 11px}
+.bar button[aria-pressed=true]{background:#33414a;border-color:#6b7d87}
+.plot svg{width:100%;height:330px;display:block;background:#22272b;border-radius:4px}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:16.5px;color:var(--soft);min-height:22px}
+.key i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:4px}
+.key i.dash{background:repeating-linear-gradient(90deg,#9aa6ad 0 4px,transparent 4px 7px)!important}
+.cap{font-size:16.5px;color:var(--soft);max-width:75ch}
+.plot th{white-space:normal!important;vertical-align:bottom}@media(max-width:1300px){.more .plot:last-child{grid-column:1/-1}}.plot table{border-collapse:collapse;font-size:16.5px;width:100%}.plot th,.plot td{text-align:right;padding:4px 10px;border-bottom:1px solid var(--line);white-space:nowrap}.plot .scroll{max-height:330px;overflow:auto;background:#22272b;border-radius:4px}
+.tip{position:fixed;z-index:9;pointer-events:none;background:#05080a;border:1px solid #43525b;border-radius:4px;padding:7px 10px;font-size:16px;line-height:1.45;white-space:nowrap}
+@media(max-width:1700px){.out .plots{grid-template-columns:minmax(0,1fr)}}@media(min-width:1301px){.more .plots{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:900px){.plots{grid-template-columns:minmax(0,1fr)}.bar.xy.off{display:none}}
+</style>
+    <div class="blocks" id="res">
+      <section id="conv" hidden><h2>Convergence of the simulation</h2><p class="cap" id="conv-n"></p>
+        <div class="plots"><div class="plot" id="conv-v"></div><div class="plot" id="conv-e"></div></div></section>
+      <section><h2>Curves</h2><div class="plots" id="plots"></div></section>
+    </div>
+<style>
+.ret{display:grid;gap:20px}
+.ret h2{font-size:29.5px}
+.ret .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 26px}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px}
+.big b{display:block;font:600 34px/1.15 "Barlow Semi Condensed",Barlow,sans-serif}
+.big span{color:var(--soft);font-size:17px}
+.drop{display:grid;gap:10px;border:1px dashed #4a5a63;border-radius:4px;padding:16px}
+.drop.over{border-color:var(--beam)}
+</style>
+    <section class="ret" id="v-retrieve" hidden>
+      <h2>Extinction from a measured signal</h2>
+      <p class="cap">Enter the measured transmittance: the site finds the extinction coefficient. The optical depth of the form is not used.</p>
+      <div class="cols" id="ret-form"></div>
+      <div class="big" id="ret-out" aria-live="polite"></div>
+      <p class="cap" id="ret-note"></p>
+      <div class="drop" id="drop">
+        <h3 style="font-size:21px">Time series</h3>
+        <p class="cap">Two columns: time, signal (same unit as the clear signal).</p>
+        <textarea id="series" rows="5" aria-label="Time series data" placeholder="0, 4.92&#10;1, 4.80"></textarea>
+        <div class="bar"><label class="btn" style="display:inline-flex;align-items:center">Choose a CSV file<input type="file" id="file" accept=".csv,.txt,.tsv,text/csv,text/plain" style="position:absolute;opacity:0;width:1px"></label><button type="button" id="demo">Load simulated example</button><button type="button" id="clear">Clear</button></div>
+        <p class="cap" id="series-note"></p>
+      </div>
+      <div class="plot" id="ret-plot"></div>
+    </section>
+  </div>
+  <div class="more" id="more"><div class="plots" id="plots2"></div></div>
+</main>
+
+<style>
+.method{padding:34px max(16px,2.4vw) 60px;display:grid;gap:34px;max-width:1240px}
+.method h2{font-size:36.5px;max-width:26ch}
+.method h3{font-size:25px;margin-bottom:8px}
+.method p,.method li{max-width:72ch}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px 44px}
+.method math{font-size:23px}
+.method .eq{overflow-x:auto;padding:12px 0}
+.method table{border-collapse:collapse;width:100%;font-size:17.5px}
+.method th,.method td{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-bottom:1px solid var(--line)}
+.method th{color:var(--soft);font-weight:500}
+.method ul{padding-left:20px;margin:0;display:grid;gap:6px}
+</style>
+<section class="method" id="v-method" hidden>
+  <div><h2>Method and checks</h2></div>
+  <div class="two">
+    <div><h3>Equations</h3><p>Those of <a href="https://doi.org/10.1016/j.jqsrt.2025.109760">Nejjari et al., 2026</a>.</p></div>
+    <div><h3>Calculation</h3><p>A program written for this site, and compared with the program of the article.</p></div>
+  </div>
+  <div class="two">
+    <div><h3>Limits</h3><p>Light scattered twice or more is not calculated.</p></div>
+    <div><h3>Assumptions</h3><ul>
+      <li>No interference and no thermal emission.</li>
+      <li>The medium has no side limits, and no windows that refract light.</li>
+      <li>Source and detector are parallel and face each other.</li></ul></div>
+  </div>
+  <div><h3>Comparison with the program of the article</h3><div class="scroll"><table>
+    <tr><th>Shapes</th><th>Test</th><th>Result</th></tr>
+    <tr><td>Two disks</td><td>60 setups, divergence 0.23° to 90°, field of view 0.5° to 80°</td><td>Median difference 0.08% for Beer–Lambert and 0.3% for single scattering, the size of the statistical errors</td></tr>
+    <tr><td>Rectangle, ring, Gaussian spot, point</td><td>8 setups, with the shape added to the program</td><td>Beer–Lambert within 0.02%, single scattering within 0.4%, the size of the statistical errors</td></tr>
+  </table></div></div>
+  <p>The default g, g₁, g₂ and α come from the measured particle sizes of a field dust.</p>
+</section>
+<style>
+.model{padding:30px max(16px,2.4vw) 70px;display:grid;gap:56px;max-width:1500px}
+.model h2{font-size:36.5px;margin-bottom:8px}
+.model h3{font-size:24px;margin-bottom:4px}
+.model p{max-width:68ch}
+.model .cap{font-size:18px}
+.model .eqn{font-size:19.5px;padding:8px 0}.model .eqn math{font-size:20.5px}
+.chain{list-style:none;margin:22px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 46px}
+.chain li{position:relative;display:grid;grid-template-rows:auto 130px auto auto auto;align-content:start}
+.chain li:not(:last-child)::after{content:"";position:absolute;right:-33px;top:84px;width:18px;height:18px;border:solid var(--beam);border-width:3px 3px 0 0;transform:rotate(45deg)}
+.chain svg{width:220px;max-width:100%;height:120px}
+.chain p{font-size:17.5px}
+.src{font-size:16.5px!important;color:var(--soft);margin:2px 0 6px!important}.src a,.model p a.cite{color:var(--soft)}.src a:hover,.model p a.cite:hover{color:var(--ink)}#mo-eq .src,#c-bl-eq .src,#c-ss-eq .src{text-align:center;max-width:none}
+.refs{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px;max-width:95ch}.refs li{padding:6px 0 6px 14px;border-left:3px solid var(--line)}.refs li.on{border-color:var(--beam)}
+
+.rte{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:10px 50px;align-items:center}
+.rte .eqn math{font-size:clamp(20px,1.78vw,26px)}
+.derive{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:18px 34px;align-items:start}
+.derive .bar{grid-column:1/-1}
+.derive .bar button[aria-pressed=true]{background:var(--ink);color:var(--deep)}
+#mo-eq{grid-column:1/-1;background:#202529;border-radius:4px;padding:20px 22px;overflow-x:auto}
+#mo-eq math{font-size:clamp(19px,1.95vw,31px)}
+#mo-eq mrow.hi{color:var(--beam)}#mo-eq mrow.seen{color:var(--ink)}#mo-eq mrow.wait{color:#8a98a0}
+#mo-svg{display:block;width:100%;background:#22272b;border-radius:4px}
+#mo-live{display:flex;flex-wrap:wrap;gap:4px 20px;color:var(--soft);font-size:17px;min-height:52px;margin-top:10px}#mo-live b{color:var(--ink);font-weight:600}
+#mo-nu{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;margin-top:10px}#mo-nu input{accent-color:var(--beam);width:100%;height:30px}
+.derive button:disabled{opacity:.4;cursor:default}
+.now{min-height:250px}.now h3{font-size:29.5px}.now .eqn math{font-size:24px}
+#mo-dots{display:grid;margin-top:14px}#mo-dots button{text-align:left;border:0;border-left:3px solid var(--line);border-radius:0;background:none;min-height:40px;color:var(--soft)}#mo-dots button[aria-current=true]{border-color:var(--beam);color:var(--ink);background:#3a4349}
+.algo{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 46px;counter-reset:a}
+.algo li{position:relative;border-top:3px solid var(--beam);padding-top:12px}
+.algo li:not(:last-child)::after{content:"";position:absolute;right:-31px;top:18px;width:14px;height:14px;border:solid var(--beam);border-width:3px 3px 0 0;transform:rotate(45deg)}
+.algo p{font-size:17.5px}
+.loop{display:block;width:100%;height:46px;margin-top:10px}
+.model .res{padding-top:20px}
+.sym{border-collapse:collapse;font-size:18px;min-width:560px}.sym th,.sym td{text-align:left;vertical-align:top;padding:7px 34px 7px 0;border-bottom:1px solid var(--line)}.sym tr:first-child th,#c-gen tr:first-child th{text-align:center!important}.sym th{color:var(--soft);font-weight:500}.sym td:first-child{color:var(--beam);white-space:nowrap}.sym td:last-child{white-space:nowrap}
+#mo-eq>div+div{margin-top:16px}
+#proof{scroll-margin-top:16px}#proof .ray{display:block;width:100%;max-width:560px;margin:12px 0 8px}.proof{list-style:none;margin:0 0 24px;padding:0;counter-reset:p}.proof li{counter-increment:p;display:grid;grid-template-columns:44px minmax(0,1.5fr) minmax(0,1fr);gap:4px 20px;align-items:center;padding:5px 0;max-width:1080px}.proof li.new{border-top:1px solid var(--line);margin-top:16px;padding-top:18px}.proof li::before{content:"("counter(p)")";color:var(--soft);font-size:17px}.model .proof p{margin:0;color:var(--soft);font-size:17px;max-width:none}.model .proof .eqn{padding:6px 0;overflow-x:auto}.model .proof .eqn math{font-size:clamp(21px,1.95vw,28px)}.model .proof .key math{color:#1ff25c;font-size:clamp(26px,2.5vw,36px)}
+@media(max-width:1000px){.chain,.algo{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px 46px}.chain li:nth-child(2)::after,.algo li:nth-child(2)::after{display:none}.derive,.rte{grid-template-columns:minmax(0,1fr)}.loop{display:none}.now{min-height:0}}
+@media(max-width:860px){.proof li{grid-template-columns:40px minmax(0,1fr);gap:0 8px}.proof li p{grid-column:2}}
+@media(max-width:600px){#mo-svg{min-width:620px}.chain,.algo{grid-template-columns:minmax(0,1fr);gap:26px}.chain li::after,.algo li::after{display:none!important}.rte .eqn math{font-size:20.5px}#mo-eq{padding:14px}.chain li{grid-template-rows:auto auto auto auto}}
+</style>
+<section class="model" id="v-model" hidden>
+  <div><h2>From particles to the detector signal</h2><p class="cap">For any small particles (dust, fog, spray), treated as homogeneous spheres.</p>
+    <ol class="chain">
+      <li><h3>Particle sizes</h3><svg viewBox="0 0 220 120" id="ch-size" role="img" aria-label="Measured size distribution with a peak near 4 micrometres"></svg><div class="eqn" id="ch-feq"></div><p id="ch-ft"></p></li>
+      <li><h3>Light on one particle</h3><svg viewBox="0 0 220 120" role="img" aria-label="Light arriving on one particle and leaving in every direction, mostly forward"><g stroke="var(--beam)" stroke-width="2.5"><path d="M8 44H62M8 60H62M8 76H62"/></g><circle cx="90" cy="60" r="19" fill="#7a8992"/><g stroke="var(--gen)" stroke-width="2.5" fill="none"><path d="M116 60H212M114 52L196 26M114 68L196 94M104 42L134 10M104 78L134 110M74 44L58 22M74 76L58 98"/></g></svg><div class="eqn"><math display="block"><mi>g</mi><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">)</mo><mo>=</mo><mn>2</mn><mi>π</mi><msubsup><mo>∫</mo><mrow><mo>−</mo><mn>1</mn></mrow><mrow><mn>1</mn></mrow></msubsup><mspace width=".22em"/><msub><mi>ϕ</mi><mrow><mi>Mie</mi></mrow></msub><mo stretchy="false">(</mo><mi>r</mi><mo>,</mo><mi>μ</mi><mo stretchy="false">)</mo><mspace width=".2em"/><mi>μ</mi><mi>d</mi><mi>μ</mi></math></div><p class="src"><a class="cite" href="#ref-nej" data-ref="nej">Nejjari et al., 2026</a>, Table 1; <a class="cite" href="#ref-mod" data-ref="mod">Modest and Mazumder, 2021</a>, Mie theory</p><p>Mie theory gives the scattering efficiency Q<sub>sca</sub> and the asymmetry g(r) of each size.</p></li>
+      <li><h3>Average over all particles</h3><svg viewBox="0 0 220 120" role="img" aria-label="Particles of several sizes"><g fill="#7a8992"><circle cx="40" cy="36" r="5"/><circle cx="70" cy="78" r="8"/><circle cx="104" cy="40" r="14"/><circle cx="150" cy="80" r="22"/><circle cx="186" cy="30" r="7"/><circle cx="28" cy="94" r="4"/><circle cx="98" cy="100" r="5"/></g></svg><div class="eqn"><math display="block"><mi>g</mi><mo>=</mo><mfrac><mrow><mo>∑</mo><msub><mi>Q</mi><mrow><mi>sca</mi></mrow></msub><msup><mi>r</mi><mrow><mn>2</mn></mrow></msup><mi>f</mi><mspace width=".2em"/><mi>g</mi><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">)</mo></mrow><mrow><mo>∑</mo><msub><mi>Q</mi><mrow><mi>sca</mi></mrow></msub><msup><mi>r</mi><mrow><mn>2</mn></mrow></msup><mi>f</mi></mrow></mfrac></math></div><p class="src"><a class="cite" href="#ref-nej" data-ref="nej">Nejjari et al., 2026</a>, Eq. 9, written for size classes</p><p id="ch-avt"></p></li>
+      <li><h3>Phase function</h3><svg viewBox="0 0 220 120" id="ch-ph" role="img" aria-label="Phase function of the current setup, polar plot with a logarithmic radius"></svg><div class="eqn" id="ch-pheq"></div><p id="ch-pht"></p></li>
+    </ol></div>
+  <div id="proof"><h2>Proof of the Beer–Lambert law</h2>
+    <svg class="ray" viewBox="0 0 560 190" role="img" aria-label="A ray leaves the point x0 with the intensity I0. Between s and s plus ds the intensity goes from I to I plus dI. After the distance r it is I of r."><defs><linearGradient id="ry" x1="0" x2="1"><stop offset="0" stop-color="#1ff25c"/><stop offset="1" stop-color="#1ff25c" stop-opacity=".22"/></linearGradient></defs><rect x="40" y="82" width="470" height="12" fill="url(#ry)"/><rect x="230" y="62" width="44" height="52" fill="#eef2f4" opacity=".14"/><path d="M230 62V114M274 62V114" stroke="#bac5cb" stroke-width="1.5"/><circle cx="40" cy="88" r="7" fill="#eef2f4"/><path d="M510 78l16 10l-16 10" fill="none" stroke="#bac5cb" stroke-width="2.5"/><path d="M40 138H510M40 132v12M230 132v12M274 132v12M510 132v12" stroke="#7a8992" stroke-width="1.5" fill="none"/><g fill="#eef2f4" font-family="Barlow,Arial,sans-serif" font-size="19" text-anchor="middle"><text x="40" y="60">I<tspan font-size="14" dy="5">0</tspan></text><text x="206" y="48">I(s)</text><text x="318" y="48">I(s) + dI</text><text x="500" y="60">I(r)</text><text x="543" y="95" font-weight="700">u</text><g fill="#bac5cb"><text x="40" y="168">0</text><text x="228" y="168">s</text><text x="284" y="168">s + ds</text><text x="510" y="168">r</text></g></g></svg>
+    <ol class="proof">
+      <li><div class="eqn"><math display="inline" displaystyle="true"><mrow style="color:#eef2f4"><mi>𝐮</mi><mo>·</mo><mo>∇</mo><mspace width=".18em"/><mi>I</mi></mrow><mo>=</mo><mrow style="color:#c566ff"><mo form="prefix">−</mo><mi>κ</mi><mi>I</mi></mrow><mrow style="color:#5b9dff"><mo form="prefix">−</mo><msub><mi>σ</mi><mrow><mi>s</mi></mrow></msub><mi>I</mi></mrow><mrow style="color:#ff5f57"><mo form="prefix">+</mo><msub><mi>σ</mi><mrow><mi>s</mi></mrow></msub><msub><mo>∫</mo><mrow><mn>4</mn><mi>π</mi></mrow></msub><mspace width=".22em"/><mi>ϕ</mi><mo stretchy="false">(</mo><msup><mi>𝐮</mi><mrow><mo>′</mo></mrow></msup><mo>→</mo><mi>𝐮</mi><mo stretchy="false">)</mo><mspace width=".18em"/><mi>I</mi><mo stretchy="false">(</mo><msup><mi>𝐮</mi><mrow><mo>′</mo></mrow></msup><mo stretchy="false">)</mo><mspace width=".18em"/><mi>d</mi><msup><mi>𝐮</mi><mrow><mo>′</mo></mrow></msup></mrow></math></div><p><a class="cite" href="#ref-mod" data-ref="mod">Modest and Mazumder, 2021</a>; <a class="cite" href="#ref-nej" data-ref="nej">Nejjari et al., 2026</a>, Eq. 1</p></li>
+      <li><div class="eqn"><math display="inline" displaystyle="true"><mrow style="color:#eef2f4"><mi>𝐮</mi><mo>·</mo><mo>∇</mo><mspace width=".18em"/><mi>I</mi></mrow><mo>=</mo><mrow style="color:#c566ff"><mo form="prefix">−</mo><mi>κ</mi><mi>I</mi></mrow><mrow style="color:#5b9dff"><mo form="prefix">−</mo><msub><mi>σ</mi><mrow><mi>s</mi></mrow></msub><mi>I</mi></mrow></math></div><p>Direct light only: no red term</p></li>
+      <li><div class="eqn"><math display="inline" displaystyle="true"><mi>𝐮</mi><mo>·</mo><mo>∇</mo><mspace width=".18em"/><mi>I</mi><mo>=</mo><mo form="prefix">−</mo><mi>β</mi><mi>I</mi></math></div><p>β = κ + σ<sub>s</sub></p></li>
+      <li class="new"><div class="eqn"><math display="inline" displaystyle="true"><mi>𝐱</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi>𝐱</mi><mrow><mn>0</mn></mrow></msub><mo>+</mo><mi>s</mi><mspace width=".18em"/><mi>𝐮</mi><mspace width=".7em"/><mo>⇒</mo><mspace width=".7em"/><mfrac><mrow><mi>d</mi><mi>𝐱</mi></mrow><mrow><mi>d</mi><mi>s</mi></mrow></mfrac><mo>=</mo><mi>𝐮</mi></math></div><p>Along the ray</p></li>
+      <li><div class="eqn"><math display="inline" displaystyle="true"><mi>d</mi><mi>I</mi><mo>=</mo><mfrac><mrow><mi>∂</mi><mi>I</mi></mrow><mrow><mi>∂</mi><mi>x</mi></mrow></mfrac><mspace width=".22em"/><mi>d</mi><mi>x</mi><mo>+</mo><mfrac><mrow><mi>∂</mi><mi>I</mi></mrow><mrow><mi>∂</mi><mi>y</mi></mrow></mfrac><mspace width=".22em"/><mi>d</mi><mi>y</mi><mo>+</mo><mfrac><mrow><mi>∂</mi><mi>I</mi></mrow><mrow><mi>∂</mi><mi>z</mi></mrow></mfrac><mspace width=".22em"/><mi>d</mi><mi>z</mi></math></div><p>I depends on x(s), y(s), z(s)</p></li>
+      <li><div class="eqn"><math display="inline" displaystyle="true"><mfrac><mrow><mi>d</mi><mi>I</mi></mrow><mrow><mi>d</mi><mi>s</mi></mrow></mfrac><mo>=</mo><mfrac><mrow><mi>∂</mi><mi>I</mi></mrow><mrow><mi>∂</mi><mi>x</mi></mrow></mfrac><mspace width=".22em"/><mfrac><mrow><mi>d</mi><mi>x</mi></mrow><mrow><mi>d</mi><mi>s</mi></mrow></mfrac><mo>+</mo><mfrac><mrow><mi>∂</mi><mi>I</mi></mrow><mrow><mi>∂</mi><mi>y</mi></mrow></mfrac><mspace width=".22em"/><mfrac><mrow><mi>d</mi><mi>y</mi></mrow><mrow><mi>d</mi><mi>s</mi></mrow></mfrac><mo>+</mo><mfrac><mrow><mi>∂</mi><mi>I</mi></mrow><mrow><mi>∂</mi><mi>z</mi></mrow></mfrac><mspace width=".22em"/><mfrac><mrow><mi>d</mi><mi>z</mi></mrow><mrow><mi>d</mi><mi>s</mi></mrow></mfrac></math></div><p>Divide by ds</p></li>
+      <li><div class="eqn"><math display="inline" displaystyle="true"><mfrac><mrow><mi>d</mi><mi>I</mi></mrow><mrow><mi>d</mi><mi>s</mi></mrow></mfrac><mo>=</mo><mfrac><mrow><mi>d</mi><mi>𝐱</mi></mrow><mrow><mi>d</mi><mi>s</mi></mrow></mfrac><mo>·</mo><mo>∇</mo><mspace width=".18em"/><mi>I</mi><mo>=</mo><mi>𝐮</mi><mo>·</mo><mo>∇</mo><mspace width=".18em"/><mi>I</mi></math></div><p>Scalar product</p></li>
+      <li><div class="eqn"><math display="inline" displaystyle="true"><mfrac><mrow><mi>d</mi><mi>I</mi></mrow><mrow><mi>d</mi><mi>s</mi></mrow></mfrac><mo>=</mo><mo form="prefix">−</mo><mi>β</mi><mi>I</mi></math></div><p>Lines 3 and 7</p></li>
+      <li class="new"><div class="eqn"><math display="inline" displaystyle="true"><mfrac><mrow><mi>d</mi><mi>I</mi></mrow><mrow><mi>I</mi></mrow></mfrac><mo>=</mo><mo form="prefix">−</mo><mi>β</mi><mspace width=".18em"/><mi>d</mi><mi>s</mi></math></div><p>I &gt; 0</p></li>
+      <li><div class="eqn"><math display="inline" displaystyle="true"><msubsup><mo>∫</mo><mrow><msub><mi>I</mi><mrow><mn>0</mn></mrow></msub></mrow><mrow><mi>I</mi><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">)</mo></mrow></msubsup><mspace width=".22em"/><mfrac><mrow><mi>d</mi><mi>I</mi></mrow><mrow><mi>I</mi></mrow></mfrac><mo>=</mo><mo form="prefix">−</mo><msubsup><mo>∫</mo><mrow><mn>0</mn></mrow><mrow><mi>r</mi></mrow></msubsup><mspace width=".22em"/><mi>β</mi><mspace width=".18em"/><mi>d</mi><mi>s</mi></math></div><p>From s = 0 to s = r</p></li>
+      <li><div class="eqn"><math display="inline" displaystyle="true"><mi>ln</mi><mspace width=".18em"/><mi>I</mi><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">)</mo><mo>−</mo><mi>ln</mi><mspace width=".18em"/><msub><mi>I</mi><mrow><mn>0</mn></mrow></msub><mo>=</mo><mo form="prefix">−</mo><mi>β</mi><mi>r</mi></math></div><p>β is constant</p></li>
+      <li><div class="eqn"><math display="inline" displaystyle="true"><mi>ln</mi><mspace width=".18em"/><mo>(</mo><mfrac><mrow><mi>I</mi><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">)</mo></mrow><mrow><msub><mi>I</mi><mrow><mn>0</mn></mrow></msub></mrow></mfrac><mo>)</mo><mo>=</mo><mo form="prefix">−</mo><mi>β</mi><mi>r</mi></math></div><p></p></li>
+      <li><div class="eqn"><math display="inline" displaystyle="true"><mfrac><mrow><mi>I</mi><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">)</mo></mrow><mrow><msub><mi>I</mi><mrow><mn>0</mn></mrow></msub></mrow></mfrac><mo>=</mo><msup><mi>e</mi><mrow><mo form="prefix">−</mo><mi>β</mi><mi>r</mi></mrow></msup></math></div><p></p></li>
+      <li class="key"><div class="eqn"><math display="inline" displaystyle="true"><mi>I</mi><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi>I</mi><mrow><mn>0</mn></mrow></msub><mspace width=".1em"/><msup><mi>e</mi><mrow><mo form="prefix">−</mo><mi>β</mi><mi>r</mi></mrow></msup></math></div><p>Beer–Lambert law. <a class="cite" href="#ref-bd" data-ref="bd">Ben-Daoued et al., 2023</a></p></li>
+      <li class="new"><div class="eqn"><math display="inline" displaystyle="true"><mfrac><mrow><mi>d</mi><mi>I</mi></mrow><mrow><mi>d</mi><mi>r</mi></mrow></mfrac><mo>=</mo><mo form="prefix">−</mo><mi>β</mi><mspace width=".18em"/><msub><mi>I</mi><mrow><mn>0</mn></mrow></msub><mspace width=".1em"/><msup><mi>e</mi><mrow><mo form="prefix">−</mo><mi>β</mi><mi>r</mi></mrow></msup><mo>=</mo><mo form="prefix">−</mo><mi>β</mi><mspace width=".18em"/><mi>I</mi><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">)</mo></math></div><p>Check: line 8</p></li>
+      <li><div class="eqn"><math display="inline" displaystyle="true"><mi>I</mi><mo stretchy="false">(</mo><mn>0</mn><mo stretchy="false">)</mo><mo>=</mo><msub><mi>I</mi><mrow><mn>0</mn></mrow></msub><mspace width=".1em"/><msup><mi>e</mi><mrow><mn>0</mn></mrow></msup><mo>=</mo><msub><mi>I</mi><mrow><mn>0</mn></mrow></msub></math></div><p>Check: start of the ray</p></li>
+    </ol>
+    <button type="button" data-go="home">Back to the Overview</button></div>
+  <div><h2>Each flux, term by term</h2><p class="cap">The equation is solved order by order (<a class="cite" href="#ref-ram" data-ref="ram">Ramirez-Cabrera et al., 2021</a>).</p><p class="cap" id="mo-intro" style="margin-bottom:14px"></p>
+    <div class="derive">
+      <div class="bar"><button type="button" id="mo-bl">Beer–Lambert, F<sub>BL</sub></button><button type="button" id="mo-ss">Single scattering, F<sub>SS</sub></button><button type="button" id="mo-play">Play all steps</button></div>
+      <div id="mo-eq"></div><p class="cap" id="mo-shape" style="grid-column:1/-1;margin:0" hidden></p>
+      <div><div class="scroll"><svg id="mo-svg" viewBox="40 -50 870 450" role="img" aria-label="Path of the light between the source and the detector" font-family="Barlow,Arial,sans-serif" font-size="16" fill="#bac5cb"></svg></div>
+        <label id="mo-nu">Deflection ϑ <input type="range" id="mo-r" min="31" max="57" value="42"></label><div id="mo-live"></div><p class="cap">Angles enlarged.</p></div>
+      <div><div class="now" aria-live="polite"><h3 id="mo-title"></h3><p id="mo-text"></p><div class="eqn" id="mo-rel"></div></div><div class="bar"><button type="button" id="mo-prev">Previous</button><button type="button" id="mo-next">Next</button></div><div id="mo-dots"></div></div>
+    </div></div>
+  <div><h2>What each symbol means</h2><div id="mo-sym" style="margin-top:14px"></div></div>
+  <div><h2>From the integral to a number</h2><p class="cap">Monte Carlo method: the integrals are estimated with random paths.</p>
+    <ol class="algo">
+      <li><h3>Draw a path</h3><p>Pick every variable at random in its range: a point on each disk and, for F<sub>SS</sub>, a direction θ, φ and an angle ϑ.</p></li>
+      <li><h3>Test the cones</h3><p>If the path is outside the emission cone or the field of view, its weight w is 0.</p></li>
+      <li><h3>Calculate its weight</h3><p>w is the product of all the terms under the integral signs, for this path.</p></li>
+      <li><h3>Update the average</h3><p>V is the size of the space where paths are drawn. s<sub>w</sub> is the spread of the weights.</p><div class="eqn"><math display="block"><mi>F</mi><mo>≈</mo><mfrac><mrow><mi>V</mi></mrow><mrow><mi>N</mi></mrow></mfrac><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><mi>N</mi></munderover><msub><mi>w</mi><mrow><mi>k</mi></mrow></msub></math></div><div class="eqn"><math display="block"><mo>±</mo><mn>1.96</mn><mspace width=".2em"/><mi>V</mi><mfrac><mrow><msub><mi>s</mi><mrow><mi>w</mi></mrow></msub></mrow><mrow><msqrt><mi>N</mi></msqrt></mrow></mfrac></math></div></li>
+    </ol>
+    <svg class="loop" viewBox="0 0 1000 46" preserveAspectRatio="none" aria-hidden="true"><path d="M880 0V28H120V6" fill="none" stroke="var(--beam)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+    <p class="cap">Repeat until the uncertainty of F<sub>SS</sub> is about 1%.</p></div>
+  <div><h2>References</h2><ol class="refs">
+    <li id="ref-nej">S. Nejjari et al. J. Quant. Spectrosc. Radiat. Transfer 350, 109760 (2026). <a href="https://doi.org/10.1016/j.jqsrt.2025.109760">doi.org/10.1016/j.jqsrt.2025.109760</a></li>
+    <li id="ref-mod">M. F. Modest, S. Mazumder. Radiative Heat Transfer. Academic Press (2021).</li>
+    <li id="ref-hg">L. G. Henyey, J. L. Greenstein. Diffuse radiation in the galaxy. Astrophys. J. 93, 70–83 (1941).</li>
+    <li id="ref-bd">A. Ben-Daoued, P. Duthon, F. Bernardin. SWEET: a realistic multiwavelength 3D simulator for automotive perceptive sensors in foggy conditions. J. Imaging 9(2), 54 (2023).</li>
+    <li id="ref-ram">M. A. Ramirez-Cabrera, C. A. Arancibia-Bulnes, P. J. Valades-Pelayo. The first-order scattering approximation: a closed-form extension to Beer’s law, accurate for weakly scattering media. J. Quant. Spectrosc. Radiat. Transfer 262, 107412 (2021).</li>
+    <li id="ref-gei">S. Geiger, A. Liemert, D. Reitzle, M. Bijelic, A. Ramazzina, W. Ritter, F. Heide, A. Kienle. Single scattering models for radiative transfer of isotropic and cone-shaped light sources in fog. Opt. Express 31(1), 125–142 (2022).</li>
+  </ol></div>
+</section>
+<style>
+.calc{padding:30px max(16px,2.4vw) 60px;display:grid;gap:44px;max-width:1500px}
+.calc h2{font-size:36.5px;margin-bottom:8px}
+.calc h3{font-size:21.5px}
+.calc .cap{font-size:18px}
+.calc figure{margin:0;background:#22272b;border-radius:4px;overflow-x:auto}
+.calc figure svg{display:block;width:100%;min-width:640px;height:auto}
+.calc .steps{margin-top:16px}.eqn:empty,.home small:empty{display:none}.eqn{overflow-x:auto;padding:14px 0 18px;font-size:23px}.eqn math{font-size:24px}
+.steps{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:1px;background:var(--line);border-block:1px solid var(--line)}
+.steps>div{background:var(--bg);padding:16px 22px 16px 0;display:grid;gap:5px;align-content:start}
+.steps>pre{margin:0;background:#202529;padding:16px 18px}
+.steps b.v{font-weight:600;color:var(--beam)}
+.steps p{font-size:18px;max-width:62ch}
+pre{font:16px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:auto;color:#dfe7eb}
+pre i{font-style:normal;color:#8fa3ae}
+.res{display:flex;flex-wrap:wrap;gap:8px 40px;padding-top:16px;font-size:18px;color:var(--soft)}.res b{color:var(--ink);font:600 24px/1.2 "Barlow Semi Condensed",Barlow,sans-serif;display:block}
+.code{background:#202529;border-radius:4px;padding:16px 18px;margin:10px 0 0;max-height:560px;overflow:auto}
+.calc table{border-collapse:collapse;width:100%;font-size:18px}.calc th,.calc td{text-align:left;vertical-align:top;padding:9px 16px 9px 0;border-bottom:1px solid var(--line)}.calc th{color:var(--soft);font-weight:500}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+@media(max-width:900px){.steps{grid-template-columns:minmax(0,1fr);gap:0;background:none}.steps>div{padding:18px 0 10px;border-top:1px solid var(--line)}.steps>pre{border-radius:4px;margin-bottom:12px;padding:12px}pre{font-size:15px}}
+</style>
+<section class="calc" id="v-calc" hidden>
+  <div><h2>The code, step by step</h2><p class="cap">For your setup: <span id="c-setup"></span>.</p></div>
+  <figure id="c-fig"><svg viewBox="0 0 1000 330" role="img" aria-label="A direct path from source to detector, and a path scattered once at point M" font-family="Barlow,Arial,sans-serif" font-size="16" fill="#bac5cb">
+    <rect x="190" y="40" width="620" height="240" fill="#1b2429"/><text x="204" y="64">Medium: β, ω, Φ</text>
+    <rect x="86" y="126" width="16" height="78" rx="3" fill="#55636c"/><rect x="898" y="92" width="16" height="146" rx="3" fill="#55636c"/>
+    <text x="94" y="232" text-anchor="middle">Source</text><text x="906" y="262" text-anchor="middle">Detector, area A</text>
+    <path d="M102 165H898" stroke="#46545c" stroke-dasharray="3 6"/>
+    <path d="M102 180L898 216" stroke="var(--bl)" stroke-width="3" fill="none"/><path d="M102 150L560 96L898 124" stroke="var(--sca)" stroke-width="3" fill="none"/><path d="M560 96L760 72" stroke="var(--sca)" stroke-dasharray="5 5" fill="none"/>
+    <path d="M640 86A82 82 0 0 1 642 103" stroke="#eef2f4" fill="none" stroke-width="2"/>
+    <g fill="#eef2f4"><circle cx="102" cy="180" r="5"/><circle cx="102" cy="150" r="5"/><circle cx="560" cy="96" r="7"/><circle cx="898" cy="124" r="5"/><circle cx="898" cy="216" r="5"/>
+      <text x="560" y="78" text-anchor="middle">M, scattering event</text><text x="655" y="100">Θ</text><text x="76" y="152" text-anchor="end">S</text><text x="928" y="129">D</text><text x="928" y="221">D</text></g>
+    <text x="330" y="106" fill="#eef2f4">ℓ₁</text><text x="700" y="136" fill="#eef2f4">ℓ₂, d₂</text><text x="390" y="246" fill="#eef2f4">ℓ: straight path</text>
+    <text x="190" y="306">z₁</text><text x="800" y="306">z₂</text><text x="102" y="306" text-anchor="middle">0</text><text x="898" y="306" text-anchor="middle">L</text><path d="M102 290H898" stroke="#7a8992"/>
+  </svg></figure>
+  <div><h2>Beer–Lambert: light that is not scattered</h2><p class="cap" id="c-bl-in"></p>
+    <div class="eqn" id="c-bl-eq"></div><div class="steps" id="c-bl"></div></div>
+  <div><h2>Single scattering: light deflected exactly once</h2><p class="cap" id="c-ss-in"></p>
+    <div class="eqn" id="c-ss-eq"></div>
+    <div class="steps" id="c-ss"></div></div>
+  <div><h2>The complete program for this setup</h2><p class="cap">Python with NumPy. It gives the same results as the site.</p>
+    <div class="bar" style="margin-top:12px"><button type="button" id="c-copy">Copy Python</button><button type="button" id="c-save">Save as .py</button></div><pre class="code" id="c-py" tabindex="0"></pre></div>
+  <div id="c-gen"><h2>What this page adds for speed</h2><p class="cap">One way of drawing points is slow for a narrow beam or for scattering close to the detector. The site combines four ways, each divided by the sum of the four probability densities, so the result stays exact on average.</p>
+    <div class="scroll" style="margin-top:12px"><table><tr><th>Points are drawn from</th><th>Works best for</th></tr><tr><td>The emitted ray, then any point on the detector</td><td>Laser beams and small detectors</td></tr><tr><td>The emitted ray, then a direction drawn from the phase function</td><td>Strong forward scattering</td></tr><tr><td>The detector, looking back inside its field of view</td><td>Scattering close to the detector</td></tr><tr><td>The neighbourhood of the straight line from source to detector</td><td>LEDs and long paths</td></tr></table></div>
+    </div>
+  <div><details><summary>Show the code that runs in this page</summary><pre class="code" id="c-js" tabindex="0">Loading…</pre></details></div>
+</section>
+
+<div class="tip" id="tip" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module" src="js/display/app.js"></script>
+<script type="module" src="js/display/overview.js"></script>
+</body>
+</html>
